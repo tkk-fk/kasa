@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="format-detection" content="telephone=no">
+<title>かさを たしかめよう</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{height:100vh;height:100dvh;background:#fff3cf;color:#23303a;
+  font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","BIZ UDPGothic","Meiryo",sans-serif;font-weight:700;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:2px solid #23303a;background:#fff;border-radius:12px}
+button:active{background:#ffe08a}
+button:disabled{opacity:.3;cursor:default;background:#fff}
+button:focus-visible,#cup:focus-visible{outline:4px solid #e0562b;outline-offset:2px}
+[hidden]{display:none!important}
+
+#menu{height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:16px;gap:16px}
+#menu h1{font-size:clamp(24px,6vmin,40px);line-height:1.2;margin-top:auto}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:720px;margin-bottom:auto}
+#cards button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px;font-size:clamp(17px,4.4vmin,26px)}
+#cards svg{width:100%;height:clamp(52px,12vh,140px)}
+@media (orientation:landscape){
+  #cards{grid-template-columns:repeat(4,minmax(0,1fr));max-width:1100px}
+  #cards svg{height:clamp(52px,20vh,170px)}
+}
+@media (orientation:landscape) and (max-height:480px){
+  #menu{padding:8px;gap:6px}
+  #cards{gap:8px}
+  #cards button{padding:6px 4px;font-size:16px}
+}
+
+#play{height:100%;display:flex;flex-direction:column}
+#bar{display:flex;gap:8px;padding:8px;flex:none}
+#bar button{min-height:44px;padding:0 12px;font-size:16px;white-space:nowrap}
+#back{margin-right:auto}
+#stage{flex:1 1 0;min-height:0;overflow:hidden;position:relative}
+#scene{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}
+#cup,#faucet{cursor:pointer}
+#strip{flex:none;background:#fff;border-top:2px solid #23303a;display:flex;align-items:center;justify-content:space-between;gap:4px 16px;padding:6px 12px;min-height:64px}
+#used{display:flex;align-items:center;height:36px;min-width:0}
+#used svg{width:clamp(22px,6vw,38px);height:34px;flex:none}
+#used svg:nth-child(5){margin-right:12px}
+#used.fine{height:46px;gap:12px;align-items:flex-start}
+#used .grp{width:75px;font-size:13px;line-height:15px;text-align:center}
+#used .grp div{display:grid;grid-template-columns:repeat(5,15px);grid-auto-rows:15px;align-items:end;justify-items:center}
+#used .grp svg{width:auto;margin:0}
+#hint{font-size:17px;white-space:nowrap}
+#ans{display:flex;align-items:center;gap:12px;min-height:48px}
+#eq{font-size:clamp(24px,6vmin,38px);white-space:nowrap;line-height:1.2}
+#eq.long{font-size:clamp(17px,5vmin,34px)}
+#show{min-height:44px;padding:0 16px;font-size:18px;background:#23303a;color:#fff}
+@media (orientation:landscape) and (max-width:700px){
+  #used:not(.fine) svg{width:clamp(16px,4.4vw,30px)}
+}
+@media (orientation:portrait) and (max-width:700px){
+  #strip{flex-direction:column;justify-content:center}
+}
+</style>
+</head>
+<body>
+
+<main id="menu">
+  <h1>かさを たしかめよう</h1>
+  <div id="cards"></div>
+</main>
+
+<main id="play" hidden>
+  <div id="bar">
+    <button id="back" type="button">もどる</button>
+    <button id="undo" type="button">1つ まえ</button>
+    <button id="reset" type="button">はじめから</button>
+  </div>
+  <div id="stage">
+    <svg id="scene" preserveAspectRatio="xMidYMid meet">
+      <g id="bg"></g>
+      <g id="faucet"></g>
+      <g id="masu"></g>
+      <g id="flow"></g>
+      <g id="cup" role="button" tabindex="0" aria-label="コップ"></g>
+    </svg>
+  </div>
+  <div id="strip">
+    <div id="used" role="img"></div>
+    <div id="ans"><span id="hint">ながおしで どんどん</span><span id="eq" aria-live="polite"></span><button id="show" type="button">こたえ</button></div>
+  </div>
+</main>
+
+<script>
+'use strict';
+/* 入れ物の大きさ（cm）。たて×よこ×高さが本当のかさになる
+   1L = 10×10×10、1dL(100mL) = 5×5×4、10mL = 2×2×2.5、1mL = 1×1×1
+   500mLは直径6.5のペットボトル（高さ19.1） */
+const SIZE = { 1000:{w:10,d:10,h:10}, 100:{w:5,d:5,h:4}, 10:{w:2,d:2,h:2.5}, 1:{w:1,d:1,h:1}, 500:{w:6.5,d:0,h:19.1} };
+
+/* ml:入れ物のかさ  cup:コップのかさ  k:1cmの表示の大きさ */
+const MODES = [
+  { ml:1000, name:'1L',  cup:500, cupName:'500mL', unit:'mL', per:500, k:18 },
+  { ml:1000, name:'1L',  cup:100, cupName:'1dL',   unit:'dL', per:1,   k:30 },
+  { ml:1000, name:'1L',  cup:100, cupName:'100mL', unit:'mL', per:100, k:30 },
+  { ml:1000, name:'1L',  cup:1,   cupName:'1mL',   unit:'mL', per:1,   k:30 },
+  { ml:100,  name:'1dL', cup:100, cupName:'100mL', unit:'mL', per:100, k:45 },
+  { ml:100,  name:'1dL', cup:10,  cupName:'10mL',  unit:'mL', per:10,  k:60 },
+  { ml:100,  name:'1dL', cup:1,   cupName:'1mL',   unit:'mL', per:1,   k:60 }
+];
+const need = m => m.ml / m.cup;
+const $ = id => document.getElementById(id);
+
+/* ---------- 図形の計算 ---------- */
+function corners(x, y, w, h, a){           // (x,y)=左上のかど、aだけ回転
+  const c = Math.cos(a), s = Math.sin(a);
+  return [[0,0],[w,0],[w,h],[0,h]].map(([p,q]) => [x + p*c - q*s, y + p*s + q*c]);
+}
+function clipBelow(poly, c){               // y>=c の部分（水面より下）
+  const out = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i+1) % poly.length], pi = p[1] >= c, qi = q[1] >= c;
+    if (pi) out.push(p);
+    if (pi !== qi){ const t = (c - p[1]) / (q[1] - p[1]); out.push([p[0] + (q[0]-p[0])*t, c]); }
+  });
+  return out;
+}
+function area(poly){
+  let s = 0;
+  poly.forEach((p, i) => { const q = poly[(i+1) % poly.length]; s += p[0]*q[1] - q[0]*p[1]; });
+  return Math.abs(s) / 2;
+}
+function surfaceY(poly, level){            // かさが level になる水面の高さ
+  let lo = Math.min(...poly.map(p => p[1])), hi = Math.max(...poly.map(p => p[1]));
+  const goal = area(poly) * level;
+  for (let i = 0; i < 40; i++){ const m = (lo+hi)/2; if (area(clipBelow(poly, m)) > goal) lo = m; else hi = m; }
+  return (lo+hi)/2;
+}
+const BOTTLE = [[0,0],[2.6,0],[2.6,2.5],[4.55,6.5],[4.55,19.1],[-1.95,19.1],[-1.95,6.5],[0,2.5]];
+const inset = (ml, k) => ml === 500 ? 1.95*k : 0;   // 左はしから口までの長さ
+function shape(ml, k, x, y, a){            // (x,y)=水が出る口のかど
+  if (ml !== 500) return corners(x, y, SIZE[ml].w*k, SIZE[ml].h*k, a);
+  const c = Math.cos(a), s = Math.sin(a);
+  return BOTTLE.map(([p,q]) => [x + (p*c - q*s)*k, y + (p*s + q*c)*k]);
+}
+function retained(ml, a){                  // かたむけたとき、コップに残る水
+  if (a >= 0) return 1;
+  const F = shape(ml, 1, 0, 0, a);
+  return Math.max(0, Math.min(1, area(clipBelow(F, 0)) / area(F)));
+}
+function hull(ps){
+  ps = ps.slice().sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+  const cr = (o,a,b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const half = list => { const r = []; for (const p of list){ while (r.length > 1 && cr(r[r.length-2], r[r.length-1], p) <= 0) r.pop(); r.push(p); } r.pop(); return r; };
+  return half(ps).concat(half(ps.reverse()));
+}
+const P = ps => ps.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+const depth = (ml, k) => [SIZE[ml].d*k*.35, -SIZE[ml].d*k*.25];
+
+/* ---------- 入れ物をかく ---------- */
+function box(o){  // {ml,k,x,y,a,level,label,ticks,line}
+  const s = SIZE[o.ml], w = s.w*o.k, h = s.h*o.k, a = o.a || 0, D = depth(o.ml, o.k), lw = o.line || 4;
+  const F = corners(o.x, o.y, w, h, a), add = p => [p[0]+D[0], p[1]+D[1]], B = F.map(add);
+  let g = `<polygon points="${P(hull(F.concat(B)))}" fill="#fff" fill-opacity=".55"/>`;
+  g += `<g stroke="#23303a" stroke-opacity=".35" stroke-width="${lw*.6}" fill="none"><polygon points="${P(B)}"/><polyline points="${P([F[3],B[3]])}"/></g>`;
+  if (o.level > 0){
+    const c = surfaceY(F, Math.min(1, o.level)), W = clipBelow(F, c);
+    if (W.length > 2){
+      g += `<polygon points="${P(hull(W.concat(W.map(add))))}" fill="#1f86d1" fill-opacity=".85"/>`;
+      const top = W.filter(p => p[1] < c + .5).sort((p,q) => p[0]-q[0]);
+      if (top.length > 1){ const l = top[0], r = top[top.length-1]; g += `<polygon points="${P([l, r, add(r), add(l)])}" fill="#a5dbf7"/>`; }
+      g += `<polygon points="${P(W)}" fill="#4bb0ea"/>`;
+    }
+  }
+  g += `<g stroke="#23303a" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round" fill="none"><polygon points="${P(F)}"/>`;
+  g += `<polyline points="${P([F[0],B[0],B[1],F[1]])}"/><polyline points="${P([B[1],B[2],F[2]])}"/></g>`;
+  if (o.ticks) for (let i = 1; i < 10; i++){
+    const y = o.y + h*i/10;
+    g += `<line x1="${o.x}" x2="${o.x + w*(i===5 ? .2 : .12)}" y1="${y}" y2="${y}" stroke="#23303a" stroke-width="${lw*.8}"/>`;
+  }
+  if (o.label){
+    const mx = (F[0][0]+F[2][0])/2, my = (F[0][1]+F[2][1])/2, fs = w * (o.label.length > 3 ? .27 : .3);
+    g += `<text transform="translate(${mx} ${my}) rotate(${a*180/Math.PI})" text-anchor="middle" dy=".35em" font-size="${fs}" fill="#23303a" stroke="#fff" stroke-width="${fs*.2}" stroke-linejoin="round" paint-order="stroke">${o.label}</text>`;
+  }
+  return g;
+}
+
+function bottle(o){
+  const k = o.k, a = o.a || 0, lw = o.line || 4, F = shape(500, k, o.x, o.y, a);
+  const at = (p,q) => [o.x + (p*Math.cos(a) - q*Math.sin(a))*k, o.y + (p*Math.sin(a) + q*Math.cos(a))*k];
+  let g = `<polygon points="${P(F)}" fill="#fff" fill-opacity=".6"/>`;
+  if (o.level > 0){
+    const c = surfaceY(F, Math.min(1, o.level)), W = clipBelow(F, c);
+    if (W.length > 2) g += `<polygon points="${P(W)}" fill="#4bb0ea"/>`;
+  }
+  g += `<polygon points="${P(F)}" fill="none" stroke="#23303a" stroke-width="${lw}" stroke-linejoin="round"/>`;
+  g += `<polyline points="${P([at(0,1.6), at(2.6,1.6)])}" stroke="#23303a" stroke-width="${lw*.7}"/>`;
+  if (o.label){
+    const m = at(1.3, 11.5);
+    g += `<polygon points="${P([at(-1.95,9.2), at(4.55,9.2), at(4.55,13.8), at(-1.95,13.8)])}" fill="#fff" stroke="#23303a" stroke-width="${lw*.7}"/>` +
+      `<text transform="translate(${m[0]} ${m[1]}) rotate(${a*180/Math.PI})" text-anchor="middle" dy=".35em" font-size="${2*k}" fill="#23303a">${o.label}</text>`;
+  }
+  return g;
+}
+const vessel = o => o.ml === 500 ? bottle(o) : box(o);
+
+/* ---------- 状態 ---------- */
+let mode = null, count = 0, revealed = false;
+let cupLevel = 0, poured = 0, spill = 0, stream = null, pos = null, angle = 0;
+let busy = false, run = 0, drag = null, L = null;
+let held = false, armed = 0;               // held:ながおし中
+const kept = {};                           // 1mLモードは、もどっても続きからできる
+const fine = () => mode && mode.cup === 1;
+
+function layout(){
+  const r = $('stage').getBoundingClientRect(), port = r.height > r.width * 1.05;
+  const m = mode, k = m.k, M = SIZE[m.ml], C = SIZE[m.cup], dm = depth(m.ml,k), dc = depth(m.cup,k);
+  L = port ? {W:620,H:1040,g1:580,g2:1010,mx:245,cx:290} : {W:1000,H:690,g1:650,g2:650,mx:310,cx:760};
+  if (port && m.cup === 500){ L.H = 1150; L.g2 = 1120; }
+  L.port = port;
+  L.masu = { x:L.mx - (M.w*k + dm[0])/2, y:L.g1 - M.h*k };
+  L.home = { x:L.cx - (C.w*k + dc[0])/2 + inset(m.cup,k), y:L.g2 - C.h*k };
+  L.cw = C.w*k; L.ch = C.h*k; L.dm = dm; L.dc = dc;
+  L.spout = L.home.y + dc[1] - 50;
+  L.lip = { x:L.mx, y:L.masu.y + dm[1]/2 - 15 };
+  $('scene').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
+  const slab = y => `<rect x="-3000" y="${y}" width="7000" height="3000" fill="#d99a55"/><rect x="-3000" y="${y}" width="7000" height="8" fill="#b87736"/>`;
+  $('bg').innerHTML = port
+    ? `<rect x="-3000" y="${L.g1-14}" width="7000" height="34" fill="#d99a55"/><rect x="-3000" y="${L.g1+12}" width="7000" height="8" fill="#b87736"/>` + slab(L.g2-16)
+    : slab(L.g1-30);
+  const y = L.spout, x = L.cx;
+  $('faucet').innerHTML =
+    `<rect x="${x-60}" y="${y-100}" width="${L.W-x+60}" height="110" fill="transparent"/>` +
+    `<path d="M4000 ${y-38} H${x+18} Q${x} ${y-38} ${x} ${y-20} V${y}" fill="none" stroke="#23303a" stroke-width="42"/>` +
+    `<path d="M4000 ${y-38} H${x+18} Q${x} ${y-38} ${x} ${y-20} V${y-4}" fill="none" stroke="#c9d3d8" stroke-width="34"/>` +
+    `<path d="M${x+90} ${y-56} V${y-76}" stroke="#23303a" stroke-width="16"/>` +
+    `<rect x="${x+45}" y="${y-98}" width="90" height="26" rx="13" fill="#2f8fd8" stroke="#23303a" stroke-width="4"/>`;
+}
+
+function draw(){
+  if (!mode) return;
+  const m = mode, k = m.k, lv = Math.min(1, (count + poured) / need(m));
+  let s = '';
+  if (spill > 0){
+    const M = SIZE[m.ml], w = M.w*k, h = M.h*k, x = L.masu.x, y = L.masu.y, gy = L.g1;
+    if (m.cup === 1) s = `<rect opacity="${spill}" x="${x+w*.6}" y="${y-3}" width="8" height="${h*.5}" rx="4" fill="#a5dbf7"/>`;
+    else s = `<g opacity="${spill}"><ellipse cx="${L.mx}" cy="${gy-6}" rx="${w*.78}" ry="24" fill="#4bb0ea"/>` +
+      [.12,.34,.6,.85].map((f,i) => `<rect x="${x + w*f - 9}" y="${y-3}" width="18" height="${h*(i%2 ? 1 : .98)}" rx="9" fill="#a5dbf7"/>`).join('') + '</g>';
+  }
+  const body = box({ml:m.ml, k, x:L.masu.x, y:L.masu.y, level:lv, label:m.name, ticks:true, line:5});
+  $('masu').innerHTML = body + s;
+  const c = pos || L.home;
+  const hw = Math.max(L.cw + L.dc[0] + 28, 150), hh = Math.max(L.ch - L.dc[1] + 28, 130);
+  const small = L.cw < 80;                 // 小さいコップは、名前を横に書く
+  $('cup').innerHTML = `<rect x="${c.x - inset(m.cup,k) + (L.cw+L.dc[0]-hw)/2}" y="${c.y + L.ch + 14 - hh}" width="${hw}" height="${hh}" fill="transparent"/>` +
+    vessel({ml:m.cup, k, x:c.x, y:c.y, a:angle, level:cupLevel, label:small ? '' : m.cupName, line:small ? 3 : 4}) +
+    (small && !pos ? `<text x="${c.x+L.cw+L.dc[0]+14}" y="${c.y+L.ch-4}" font-size="42" fill="#23303a" stroke="#fff" stroke-width="8" stroke-linejoin="round" paint-order="stroke">${m.cupName}</text>` : '');
+  let f = '';
+  if (stream === 'tap') f = [L.cx, L.spout, surfaceY(shape(m.cup, k, L.home.x, L.home.y, 0), cupLevel) + L.dc[1]/2, Math.min(20, L.cw*.3)];
+  if (stream === 'pour') f = [c.x, c.y, L.masu.y + SIZE[m.ml].h*k*(1-lv) + L.dm[1]/2, Math.max(6, Math.min(18, L.cw*.12))];
+  if (stream === 'drops'){                 // 1つぶ＝1mL
+    const y1 = L.masu.y + SIZE[m.ml].h*k*(1-lv) + L.dm[1]/2, z = k*.9, gap = k*1.6; let g = '';
+    for (let y = c.y + poured*gap; y < y1 - z/2; y += gap) g += `<rect x="${c.x-z/2}" y="${y}" width="${z}" height="${z}" rx="${z*.25}" fill="#4bb0ea" stroke="#1f86d1" stroke-width="2"/>`;
+    $('flow').innerHTML = g; return;
+  }
+  $('flow').innerHTML = f ? `<rect x="${f[0]-f[3]/2}" y="${f[1]}" width="${f[3]}" height="${Math.max(0, f[2]-f[1])}" rx="${f[3]/2}" fill="#4bb0ea"/>` : '';
+}
+
+function panel(){
+  const m = mode, full = count >= need(m);
+  const icon = (ml, st) => {
+    const S = SIZE[ml], d = depth(ml, 10), w = S.w*10, h = S.h*10;
+    return `<svg ${st ? `style="height:${st}px"` : ''} viewBox="-3 ${d[1]-3} ${w+d[0]+6} ${h-d[1]+6}">${vessel({ml, k:10, x:inset(ml,10), y:0, level:1, line:ml === 500 ? 7 : S.w*.55})}</svg>`;
+  };
+  $('used').className = m.cup === 1 ? 'fine' : '';
+  if (m.cup === 1){                        // 10こ あつまると、大きい入れ物1つに かわる
+    const grp = (ml, n, px) => `<div class="grp">${ml}mL<div>${icon(ml, px).repeat(n)}</div></div>`;
+    $('used').innerHTML = grp(100, Math.floor(count/100), 13) + grp(10, Math.floor(count/10)%10, 11) + grp(1, count%10, 8);
+  } else $('used').innerHTML = icon(m.cup).repeat(count);
+  $('used').setAttribute('aria-label', 'いれた コップ');
+  $('ans').style.visibility = full || m.cup === 1 ? 'visible' : 'hidden';
+  $('eq').className = m.cup === 500 && revealed ? 'long' : '';
+  $('eq').textContent = (m.cup === 500 && revealed ? '500mL＋500mL ＝ ' : '') + `${revealed ? need(m)*m.per : '？'}${m.unit} ＝ ${m.name}`;
+  $('hint').hidden = full || m.cup !== 1;
+  $('eq').hidden = !full;
+  $('show').hidden = revealed || !full;
+  if (!armed) $('reset').textContent = 'はじめから';
+  $('undo').disabled = $('reset').disabled = busy || (count === 0 && cupLevel === 0);
+}
+
+/* ---------- うごき ---------- */
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+function tween(ms, step){
+  const id = run, t0 = performance.now();
+  if (calm) ms = Math.min(ms, 200);
+  return new Promise((ok, stop) => {
+    (function f(){
+      if (id !== run) return stop('cancel');
+      const t = Math.min(1, (performance.now() - t0) / ms);
+      step(t); draw();
+      t < 1 ? requestAnimationFrame(f) : ok();
+    })();
+  });
+}
+const ease = t => t*t*(3-2*t);
+
+const disarm = () => { clearTimeout(armed); armed = 0; };   // ほかの操作をしたら、消す確認をやめる
+async function act(fn){
+  if (busy || !mode) return;
+  disarm();
+  busy = true; panel();
+  const id = run;
+  try { await fn(); } catch(e){ if (e !== 'cancel') throw e; }
+  if (id === run){ busy = false; stream = null; draw(); panel(); }
+}
+function fill(){
+  if (cupLevel > 0) return;
+  act(async () => { stream = 'tap'; await tween(900, t => { cupLevel = t; }); cupLevel = 1; });
+}
+function goHome(){
+  return act(async () => {
+    const a = pos; if (!a) return;
+    await tween(220, t => { const e = ease(t); pos = {x:a.x+(L.home.x-a.x)*e, y:a.y+(L.home.y-a.y)*e}; });
+    pos = null;
+  });
+}
+function pour(){
+  if (cupLevel < 1) return;
+  const end = mode.cup === 500 ? -2.27 : -Math.PI/2*1.04;
+  act(async () => {
+    const a = pos || {...L.home}, over = count >= need(mode);
+    // コップの口は、かたむくにつれて下がる
+    const at = th => ({ x:L.lip.x, y:L.lip.y - L.ch*Math.max(0, Math.cos(th)) });
+    await tween(350, t => { const e = ease(t), b = at(0); pos = {x:a.x+(b.x-a.x)*e, y:a.y+(b.y-a.y)*e}; });
+    stream = 'pour';
+    await tween(mode.cup === 500 ? 2200 : 1300, t => {
+      angle = end*t; pos = at(angle);
+      cupLevel = Math.min(cupLevel, retained(mode.cup, angle));
+      if (over) spill = Math.min(1, t*3); else poured = 1 - cupLevel;
+    });
+    stream = null; cupLevel = 0; poured = 0;
+    if (!over) count++;
+    panel();
+    const th = angle;
+    await tween(500, t => {
+      const e = ease(t), b = at(th*(1-e)); angle = th*(1-e);
+      pos = {x:b.x+(L.home.x-b.x)*e, y:b.y+(L.home.y-b.y)*e};
+      if (over) spill = 1 - t;
+    });
+    angle = 0; pos = null; spill = 0;
+  });
+}
+function drip(){                           // 1mL：1回で1ぱい、ながおしで続けて入る
+  act(async () => {
+    const over = count >= need(mode), tilt = -Math.PI/2*1.04;
+    const move = (a, b, t) => { const e = ease(t); pos = {x:a.x+(b.x-a.x)*e, y:a.y+(b.y-a.y)*e}; };
+    stream = 'tap'; await tween(160, t => { cupLevel = t; }); stream = null;
+    await tween(180, t => move(L.home, L.lip, t));
+    stream = 'pour';
+    await tween(180, t => { angle = tilt*t; cupLevel = Math.min(cupLevel, retained(1, angle)); if (over) spill = t; else poured = 1 - cupLevel; });
+    stream = null; cupLevel = poured = 0;
+    if (!over) count++;
+    panel();
+    while (held && !over && count < need(mode)){
+      stream = 'drops';
+      await tween(110, t => { poured = t; });
+      poured = 0; count++; panel();
+    }
+    stream = null;
+    await tween(180, t => { move(L.lip, L.home, t); angle = tilt*(1-t); if (over) spill = 1 - t; });
+    angle = 0; pos = null; spill = 0;
+  });
+}
+const tapCup = () => fine() ? drip() : cupLevel > 0 ? pour() : fill();
+
+function clear(){
+  run++; busy = false; drag = null; stream = null; pos = null;
+  held = false; disarm();
+  count = cupLevel = poured = spill = angle = 0; revealed = false;
+}
+
+/* ---------- 操作 ---------- */
+function overMasu(){                       // マスのまわり（上は広め）で はなしたら注ぐ
+  const cx = pos.x - inset(mode.cup, mode.k) + (L.cw + L.dc[0])/2, cy = pos.y + L.ch/2;
+  const half = (SIZE[mode.ml].w*mode.k + L.dm[0])/2 + 70;
+  return Math.abs(cx - L.mx) < half && cy < L.g1 + 30;
+}
+function toScene(e){
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('scene').getScreenCTM().inverse());
+  return {x:p.x, y:p.y};
+}
+let holder = null;
+function press(e){ holder = e.pointerId; held = true; drip(); }
+const release = e => { if (e.pointerId === holder){ held = false; holder = null; } };
+addEventListener('pointerup', release);
+addEventListener('pointercancel', release);
+addEventListener('blur', () => { held = false; });
+addEventListener('keyup', () => { held = false; });
+$('faucet').addEventListener('pointerdown', e => {
+  if (fine() && !busy && !(e.button > 0)){ e.preventDefault(); press(e); }
+});
+$('cup').addEventListener('pointerdown', e => {
+  if (busy || drag || e.button > 0) return;
+  e.preventDefault();
+  if (fine()) return press(e);
+  drag = { id:e.pointerId, sx:e.clientX, sy:e.clientY, p:toScene(e), moved:false };
+});
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) > 8) drag.moved = true;
+  if (!drag.moved || cupLevel < 1) return;
+  const p = toScene(e);
+  pos = { x:L.home.x + p.x - drag.p.x, y:L.home.y + p.y - drag.p.y };
+  draw();
+});
+addEventListener('pointerup', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (!d.moved) return tapCup();
+  if (!pos) return;
+  overMasu() ? pour() : goHome();
+});
+addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id){ drag = null; goHome(); } });
+$('cup').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') ){
+    e.preventDefault();
+    if (!e.repeat){ held = fine(); tapCup(); }
+  }
+});
+$('faucet').addEventListener('click', () => { if (!drag && !fine()) fill(); });
+
+$('show').onclick = () => { disarm(); revealed = true; panel(); };
+$('undo').onclick = () => {
+  if (busy) return;
+  disarm();
+  if (cupLevel > 0) cupLevel = 0; else if (count > 0) count--;
+  revealed = false; draw(); panel();
+};
+$('reset').onclick = () => {
+  if (count >= 20 && !armed){              // たくさん入れたあとは、もう1回おすと消える
+    const id = armed = setTimeout(() => { if (armed === id){ armed = 0; if (mode) panel(); } }, 3000);
+    $('reset').textContent = 'けしても いい？'; return;
+  }
+  clear(); draw(); panel();
+};
+$('back').onclick = () => { if (fine()) kept[MODES.indexOf(mode)] = count; clear(); mode = null; $('play').hidden = true; $('menu').hidden = false; };
+
+function start(i){
+  clear(); mode = MODES[i];
+  if (fine()) count = kept[i] || 0;
+  $('menu').hidden = true; $('play').hidden = false;
+  panel(); layout(); draw();
+}
+$('cards').innerHTML = MODES.map((m, i) => {
+  const k = m.ml === 1000 ? 10 : 15, M = SIZE[m.ml], C = SIZE[m.cup], a = depth(m.ml,k), b = depth(m.cup,k), H = Math.max(M.h, C.h)*k, t = Math.min(a[1], b[1]);
+  const x2 = M.w*k + a[0] + 22, W = x2 + C.w*k + b[0];
+  return `<button type="button" data-i="${i}"><svg aria-hidden="true" viewBox="-4 ${t-4} ${W+8} ${H-t+8}">` +
+    box({ml:m.ml,k,x:0,y:H-M.h*k,level:0,label:m.name,line:2}) + vessel({ml:m.cup,k,x:x2+inset(m.cup,k),y:H-C.h*k,level:1,line:2}) +
+    `</svg>${m.cupName}で ${m.name}</button>`;
+}).join('');
+$('cards').onclick = e => { const b = e.target.closest('button'); if (b) start(+b.dataset.i); };
+
+new ResizeObserver(() => { if (mode){ if (drag){ drag = null; pos = null; } layout(); draw(); } }).observe($('stage'));
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
